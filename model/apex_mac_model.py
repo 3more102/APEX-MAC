@@ -4,6 +4,7 @@ Operands are signed Q1.15 raw integers. Products and the accumulator use
 Q2.30 scaling. This model is a specification aid, not RTL or PPA evidence.
 """
 from dataclasses import dataclass
+from operator import index
 
 SUPPORTED_PRECISIONS = (4, 8, 16)
 INPUT_MIN = -(1 << 15)
@@ -88,10 +89,26 @@ class ErrorBudgetMAC:
     operation_count: int = 0
 
     def __post_init__(self):
+        for name in ("budget_q30", "accumulator_width", "error_spent_q30",
+                     "accumulator_q30", "operation_count"):
+            value = getattr(self, name)
+            if isinstance(value, bool):
+                raise ValueError(f"{name} must be an integer")
+            try:
+                setattr(self, name, index(value))
+            except TypeError as exc:
+                raise ValueError(f"{name} must be an integer") from exc
+
         if self.budget_q30 < 0:
             raise ValueError("Error budget must be non-negative")
         if self.accumulator_width < 2:
             raise ValueError("Accumulator width must be at least 2")
+        if not 0 <= self.error_spent_q30 <= self.budget_q30:
+            raise ValueError("Initial error spent must be within the configured budget")
+        if not self.accumulator_min <= self.accumulator_q30 <= self.accumulator_max:
+            raise ValueError("Initial accumulator does not fit the configured signed width")
+        if self.operation_count < 0:
+            raise ValueError("Initial operation count must be non-negative")
 
     @property
     def accumulator_min(self) -> int:
